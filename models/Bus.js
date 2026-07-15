@@ -4,7 +4,6 @@ const busSchema = new mongoose.Schema({
   busNumber: {
     type: String,
     required: [true, 'Bus number is required'],
-    unique: true,
     trim: true
   },
   name: {
@@ -35,12 +34,16 @@ const busSchema = new mongoose.Schema({
   },
   driver: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Driver'
+    ref: 'Driver',
+    required: [true, 'Please assign a driver to the vehicle']
   },
-  route: {
+  from: {
     type: String,
-    required: [true, 'Route is required'],
-    enum: ['SHJ', 'DXB']
+    required: [true, 'Origin (From) is required']
+  },
+  to: {
+    type: String,
+    required: [true, 'Destination (To) is required']
   },
   departureTime: {
     type: String,
@@ -56,16 +59,16 @@ const busSchema = new mongoose.Schema({
   },
   isDaily: {
     type: Boolean,
-    default: true
+    default: false
   },
+  weeklyDays: [{
+    type: String,
+    enum: ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
+  }],
   operatingDates: [{
     type: String // YYYY-MM-DD
   }],
-  price: {
-    type: Number,
-    required: [true, 'Bus ticket price is required'],
-    default: 150
-  },
+
   amenities: [{ type: String }],
   createdAt: {
     type: Date,

@@ -29,8 +29,7 @@ const bookingSchema = new mongoose.Schema({
   },
   location: {
     type: String,
-    required: [true, 'Location is required'],
-    enum: ['SHJ', 'DXB']
+    default: ''
   },
   productType: {
     type: String,

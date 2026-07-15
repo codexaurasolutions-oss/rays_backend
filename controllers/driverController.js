@@ -82,11 +82,11 @@ const validateDriverBooking = async (driver, booking) => {
     };
   }
 
-  if (booking.location && booking.bus.route && booking.location !== booking.bus.route) {
+  if (booking.location && booking.bus.from && booking.location !== booking.bus.from && booking.location !== booking.bus.to) {
     return {
       valid: false,
       code: 'wrong_route',
-      message: `This ticket route (${booking.location}) does not match your active route (${booking.bus.route}).`
+      message: `This ticket location (${booking.location}) does not match your active bus (${booking.bus.from} to ${booking.bus.to}).`
     };
   }
 
@@ -179,7 +179,7 @@ exports.getTrips = async (req, res, next) => {
 
     const trips = await Booking.find(query)
       .populate('user', 'name phone')
-      .populate('bus', 'busNumber route name')
+      .populate('bus', 'busNumber from to name')
       .populate('seat')
       .populate('additionalSeats')
       .sort({ travelDate: 1 });
@@ -272,7 +272,8 @@ exports.getRouteDetails = async (req, res, next) => {
     res.json({
       success: true,
       data: {
-        route: bus.route,
+        from: bus.from,
+        to: bus.to,
         busNumber: bus.busNumber,
         busName: bus.name,
         capacity: bus.capacity,
@@ -390,9 +391,9 @@ exports.scanTicket = async (req, res, next) => {
       });
     }
 
-    const driver = await Driver.findById(req.userId).populate('currentTripBus', 'busNumber route name');
+    const driver = await Driver.findById(req.userId).populate('currentTripBus', 'busNumber from to name');
     const booking = await Booking.findOne({ bookingNumber: normalizedBookingNumber })
-      .populate('bus', 'busNumber route name')
+      .populate('bus', 'busNumber from to name')
       .populate('user', 'name phone email')
       .populate('seat')
       .populate('additionalSeats');

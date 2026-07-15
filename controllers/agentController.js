@@ -173,6 +173,11 @@ exports.getWalletTransactions = async (req, res, next) => {
 
 exports.createBooking = async (req, res, next) => {
   try {
+    let effectiveUserId = req.userId;
+    if (req.userRole === 'admin' && req.body.agentId) {
+      effectiveUserId = req.body.agentId;
+    }
+
     const {
       firstName,
       lastName,
@@ -207,7 +212,7 @@ exports.createBooking = async (req, res, next) => {
       return res.status(400).json({ success: false, message: validation.errors[0], errors: validation.errors });
     }
 
-    const agent = await Agent.findById(req.userId);
+    const agent = await Agent.findById(effectiveUserId);
 
     if (!agent.isApproved) {
       return res.status(403).json({ success: false, message: 'Agent account not approved' });
@@ -227,22 +232,15 @@ exports.createBooking = async (req, res, next) => {
     }
     
     
-    let price = bus.price + service.price;
-    const customPriceEntry = agent.productPricing?.find(p => p.service.toString() === service._id.toString());
-    
-    if (customPriceEntry) {
-        if (!customPriceEntry.isActive) {
-            return res.status(403).json({ success: false, message: 'This service is currently disabled for your agency' });
-        }
-        if (customPriceEntry.agentPrice > 0) {
-            price = bus.price + customPriceEntry.agentPrice;
-        }
-    }
-    
+    let price = service.price;
     
     if (isReturnTrip && returnDate) {
         const returnService = await Service.findOne({ key: 'return_transfer' });
         price += (returnService ? returnService.price : 50);
+    }
+
+    if (agent.discountPercentage && agent.discountPercentage > 0) {
+        price = price - (price * (agent.discountPercentage / 100));
     }
     
     if (agent.wallet.balance < price) {
@@ -740,7 +738,16 @@ exports.requestRefund = async (req, res, next) => {
 exports.getServices = async (req, res, next) => {
   try {
     const Service = require('../models/Service');
-    const services = await Service.find({ isActive: true }).sort({ createdAt: -1 });
+    const agent = await Agent.findById(req.userId);
+    let services = await Service.find({ isActive: true }).sort({ createdAt: -1 });
+
+    if (agent && agent.discountPercentage && agent.discountPercentage > 0) {
+      services = services.map(s => {
+        const discountedPrice = s.price - (s.price * (agent.discountPercentage / 100));
+        return { ...s.toObject(), price: discountedPrice, originalPrice: s.price };
+      });
+    }
+
     res.json({
       success: true,
       data: services

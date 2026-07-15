@@ -26,6 +26,7 @@ const seatRoutes = require('./routes/seatRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const contactRoutes = require('./routes/contactRoutes');
+const routeRoutes = require('./routes/routeRoutes');
 const { verifyTransport } = require('./utils/mailer');
 
 
@@ -125,6 +126,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/services', require('./routes/serviceRoutes'));
 app.use('/api/settings', require('./routes/settingRoutes'));
+app.use('/api/routes', routeRoutes);
 app.use('/api', uploadRoutes);
 
 

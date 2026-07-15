@@ -201,7 +201,14 @@ exports.updateUserPermissions = async (req, res, next) => {
 
 exports.getAgents = async (req, res, next) => {
   try {
-    const agents = await Agent.find()
+    const { status } = req.query;
+    const filter = {};
+    if (status === 'active') {
+      filter.isApproved = true;
+      filter.isBlocked = { $ne: true };
+    }
+
+    const agents = await Agent.find(filter)
       .select('-password')
       .sort({ createdAt: -1 });
 
@@ -263,6 +270,29 @@ exports.updateAgentProducts = async (req, res, next) => {
   }
 };
 
+exports.updateAgent = async (req, res, next) => {
+  try {
+    const { discountPercentage } = req.body;
+    const agent = await Agent.findById(req.params.id);
+
+    if (!agent) {
+      return res.status(404).json({ success: false, message: 'Agent not found' });
+    }
+
+    if (discountPercentage !== undefined) agent.discountPercentage = discountPercentage;
+
+    await agent.save();
+
+    res.json({
+      success: true,
+      message: 'Agent updated successfully',
+      data: agent
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 exports.approveAgent = async (req, res, next) => {
   try {
     const agent = await Agent.findById(req.params.id);
@@ -285,7 +315,7 @@ exports.approveAgent = async (req, res, next) => {
 
 exports.createAgent = async (req, res, next) => {
   try {
-    const { companyName, contactPerson, email, phone, companyDetails, tradeLicense, address } = req.body;
+    const { companyName, contactPerson, email, phone, companyDetails, tradeLicense, address, discountPercentage } = req.body;
     const finalCompanyDetails = companyDetails || { tradeLicense: tradeLicense || '', address: address || '' };
 
 
@@ -309,7 +339,8 @@ exports.createAgent = async (req, res, next) => {
       companyDetails: finalCompanyDetails,
       setupPasswordToken: setupToken,
       setupPasswordTokenExpires: Date.now() + 48 * 60 * 60 * 1000, 
-      isApproved: true
+      isApproved: true,
+      discountPercentage: discountPercentage || 0
     });
 
     try {
@@ -616,14 +647,26 @@ exports.addWalletBalance = async (req, res, next) => {
     const { amount } = req.body;
     const agent = await Agent.findById(req.params.id);
 
-    agent.wallet.balance += Number(req.body.amount);
+    agent.wallet.balance += Number(amount);
     agent.wallet.transactions.unshift({
       type: 'credit',
       amount,
-      description: 'Balance added by admin'
+      description: 'Balance added by admin offline'
     });
 
     await agent.save();
+
+    const Payment = require('../models/Payment');
+    const crypto = require('crypto');
+    await Payment.create({
+      agent: agent._id,
+      amount: Number(amount),
+      type: 'recharge',
+      paymentMethod: 'offline_cash_bank',
+      status: 'completed',
+      transactionId: 'REC-OFF-' + crypto.randomBytes(4).toString('hex').toUpperCase(),
+      purpose: 'agent_wallet_recharge'
+    });
 
     res.json({
       success: true,

@@ -36,9 +36,7 @@ const validateBookingPayload = (payload, options = {}) => {
     if (travelDate < today) errors.push('Travel date cannot be in the past');
   }
 
-  if (!['SHJ', 'DXB'].includes(payload.location)) {
-    errors.push('Location must be SHJ or DXB');
-  }
+
 
   if (!payload.dateOfBirth || !isValidDate(payload.dateOfBirth)) {
     errors.push('A valid date of birth is required');
@@ -110,9 +108,7 @@ const validateBookingUpdatePayload = (payload) => {
     errors.push('Travel date is invalid');
   }
 
-  if (payload.location && !['SHJ', 'DXB'].includes(payload.location)) {
-    errors.push('Location must be SHJ or DXB');
-  }
+
 
   if (payload.passportNumber && !PASSPORT_REGEX.test(normalizePassportNumber(payload.passportNumber))) {
     errors.push('Passport number must be 6-20 letters or digits');

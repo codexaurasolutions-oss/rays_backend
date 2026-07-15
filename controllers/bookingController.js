@@ -49,19 +49,8 @@ async function getBookingQuote(payload, userId, userRole = 'user') {
 
   if (userRole === 'agent' && serviceDoc) {
     const agent = await Agent.findById(userId);
-    const customPricing = agent?.productPricing?.find((pricing) =>
-      pricing.service?.toString() === serviceDoc._id.toString()
-    );
-
-    if (customPricing) {
-      if (!customPricing.isActive) {
-        const error = new Error('This service is currently disabled for your account');
-        error.statusCode = 403;
-        throw error;
-      }
-      if (customPricing.agentPrice !== undefined) {
-        servicePrice = customPricing.agentPrice;
-      }
+    if (agent && agent.discountPercentage && agent.discountPercentage > 0) {
+      servicePrice = servicePrice - (servicePrice * (agent.discountPercentage / 100));
     }
   }
 
@@ -70,7 +59,7 @@ async function getBookingQuote(payload, userId, userRole = 'user') {
   const returnFee = isReturn
     ? ((await Service.findOne({ key: 'return_transfer' }))?.price || 50)
     : 0;
-  const perPassengerTotal = (busDoc.price || 150) + servicePrice + serviceFee + returnFee;
+  const perPassengerTotal = servicePrice + serviceFee + returnFee;
 
   return {
     busDoc,
@@ -335,10 +324,18 @@ exports.createBookingFromPayload = createBookingFromPayload;
 
 exports.createBooking = async (req, res, next) => {
   try {
+    let effectiveUserId = req.userId;
+    let effectiveUserRole = req.userRole;
+
+    if (req.userRole === 'admin' && req.body.agentId) {
+      effectiveUserId = req.body.agentId;
+      effectiveUserRole = 'agent';
+    }
+
     const booking = await createBookingFromPayload({
       payload: req.body,
-      userId: req.userId,
-      userRole: req.userRole
+      userId: effectiveUserId,
+      userRole: effectiveUserRole
     });
 
     res.status(201).json({

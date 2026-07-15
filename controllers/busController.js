@@ -5,19 +5,35 @@ const { hasTripDeparted, isPastCalendarDate, isTodayDate, normalizeDateOnly } = 
 
 exports.createBus = async (req, res, next) => {
   try {
-    const { busNumber, name, capacity, seatLayout, route, driver, price, departureTime, startTime, isDaily, operatingDates } = req.body;
+    const { busNumber, name, capacity, seatLayout, from, to, driver, departureTime, startTime, isDaily, weeklyDays, operatingDates } = req.body;
     
+    if (!driver) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please assign a driver to the vehicle.'
+      });
+    }
+
+    const existingBus = await Bus.findOne({ busNumber, from, to, departureTime });
+    if (existingBus) {
+      return res.status(400).json({
+        success: false,
+        message: 'A bus with this number already exists on this route and time.'
+      });
+    }
+
     const bus = await Bus.create({
       busNumber,
       name,
       capacity,
       seatLayout,
-      route,
-      driver,
-      price,
+      from,
+      to,
+      driver: driver || null,
       departureTime,
       startTime,
-      isDaily: isDaily !== undefined ? isDaily : true,
+      isDaily: isDaily !== undefined ? isDaily : false,
+      weeklyDays: weeklyDays || [],
       operatingDates: operatingDates || []
     });
 
@@ -38,10 +54,11 @@ exports.createBus = async (req, res, next) => {
 
 exports.getAllBuses = async (req, res, next) => {
   try {
-    const { route, isActive, date } = req.query;
+    const { from, to, isActive, date } = req.query;
     
     const query = {};
-    if (route) query.route = route;
+    if (from) query.from = from;
+    if (to) query.to = to;
     if (isActive !== undefined) query.isActive = isActive === 'true';
 
     const buses = await Bus.find(query)
@@ -65,9 +82,18 @@ exports.getAllBuses = async (req, res, next) => {
       const filterDepartedToday = isTodayDate(date);
 
       if (req.query.showAllTimes !== 'true') {
+        const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+        const dateDayName = dayNames[new Date(date + 'T00:00:00').getDay()];
         busesWithAvailability = busesWithAvailability.filter(bus => {
-          if (bus.isDaily !== false) return true;
-          return bus.operatingDates && bus.operatingDates.includes(date);
+          // Weekly recurring days
+          if (bus.weeklyDays && bus.weeklyDays.length > 0) {
+            return bus.weeklyDays.includes(dateDayName);
+          }
+          // Specific dates
+          if (bus.isDaily === true) {
+            return bus.operatingDates && bus.operatingDates.includes(date);
+          }
+          return true;
         });
       }
 
@@ -125,10 +151,40 @@ exports.getBusById = async (req, res, next) => {
 
 exports.updateBus = async (req, res, next) => {
   try {
-    const { busNumber, name, capacity, seatLayout, route, driver, isActive, price, departureTime, startTime, isDaily, operatingDates } = req.body;
+    const { busNumber, name, capacity, seatLayout, from, to, driver, isActive, departureTime, startTime, isDaily, operatingDates } = req.body;
     
+    if (driver === '' || driver === null) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please assign a driver to the vehicle.'
+      });
+    }
+
     const bus = await Bus.findById(req.params.id);
     if (!bus) return res.status(404).json({ success: false, message: 'Bus not found' });
+    
+    // Check for duplicate bus number on the same route/time (excluding current bus)
+    if (busNumber || from || to || departureTime) {
+      const checkBusNumber = busNumber || bus.busNumber;
+      const checkFrom = from || bus.from;
+      const checkTo = to || bus.to;
+      const checkTime = departureTime || bus.departureTime;
+      
+      const existingBus = await Bus.findOne({
+        _id: { $ne: bus._id },
+        busNumber: checkBusNumber,
+        from: checkFrom,
+        to: checkTo,
+        departureTime: checkTime
+      });
+      
+      if (existingBus) {
+        return res.status(400).json({
+          success: false,
+          message: 'A bus with this number already exists on this route and time.'
+        });
+      }
+    }
     
     const oldDriver = bus.driver;
     
@@ -136,10 +192,10 @@ exports.updateBus = async (req, res, next) => {
     if (name) bus.name = name;
     if (capacity) bus.capacity = capacity;
     if (seatLayout) bus.seatLayout = seatLayout;
-    if (route) bus.route = route;
-    if (driver) bus.driver = driver;
+    if (from) bus.from = from;
+    if (to) bus.to = to;
+    if (driver !== undefined) bus.driver = driver || null;
     if (isActive !== undefined) bus.isActive = isActive;
-    if (price !== undefined) bus.price = price;
     if (departureTime !== undefined) bus.departureTime = departureTime;
     if (startTime !== undefined) bus.startTime = startTime;
     if (isDaily !== undefined) bus.isDaily = isDaily;
@@ -197,10 +253,17 @@ exports.assignDriver = async (req, res, next) => {
   try {
     const { driverId } = req.body;
     
+    if (!driverId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please assign a driver to the vehicle.'
+      });
+    }
+
     const bus = await Bus.findById(req.params.id);
     const oldDriver = bus.driver;
     
-    bus.driver = driverId;
+    bus.driver = driverId || null;
     await bus.save();
 
     if (oldDriver) {
